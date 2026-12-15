@@ -1,0 +1,76 @@
+version: "3.8"
+
+services:
+  api:
+    image: ${TASKFLOW_IMAGE}
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment: &ambiente
+      POSTGRES_HOST: ${POSTGRES_HOST}
+      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      RABBITMQ_HOST: ${RABBITMQ_HOST}
+      RABBITMQ_PORT: ${RABBITMQ_PORT:-5672}
+      RABBITMQ_USER: ${RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      RABBITMQ_QUEUE: ${RABBITMQ_QUEUE:-taskflow.tasks}
+      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
+      REDIS_ENABLED: ${REDIS_ENABLED:-true}
+      REDIS_HOST: ${REDIS_HOST}
+      REDIS_PORT: ${REDIS_PORT:-6379}
+      REDIS_USER: ${REDIS_USER:-}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      REDIS_DB: ${REDIS_DB:-0}
+      REDIS_CACHE_TTL: ${REDIS_CACHE_TTL:-30}
+      REDIS_TIMEOUT: ${REDIS_TIMEOUT:-0.5}
+    ports:
+      - "8000:8000"
+    networks: [taskflow]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+
+  publisher:
+    image: ${TASKFLOW_IMAGE}
+    command: ["python", "-m", "publisher.publisher"]
+    environment: *ambiente
+    networks: [taskflow]
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+
+  worker:
+    image: ${TASKFLOW_IMAGE}
+    command: ["python", "-m", "worker.worker"]
+    environment: *ambiente
+    networks: [taskflow]
+    deploy:
+      replicas: 2
+      restart_policy:
+        condition: on-failure
+
+  frontend:
+    image: ${TASKFLOW_FRONTEND_IMAGE}
+    environment:
+      API_UPSTREAM: http://api:8000
+    ports:
+      - "8080:80"
+    networks: [taskflow]
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+
+networks:
+  taskflow:
+    external: true
+    name: taskflow_cluster_rede

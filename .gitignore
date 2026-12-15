@@ -1,0 +1,41 @@
+# Configurações privadas
+.env
+.env.*
+!.env.example
+
+# Ambientes virtuais
+.venv/
+.venv-*/
+venv/
+
+# Cache Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Banco de dados local
+database/*.db
+database/*.db-*
+
+# Configurações locais
+.vscode/
+.idea/
+
+# Arquivos temporários e logs
+*.log
+*.tmp
+
+# Artefatos do frontend
+frontend/dist/
+frontend/node_modules/
+
+# Artefatos Python e cobertura
+*.egg-info/
+.coverage
+htmlcov/
+
+# Sistema operacional
+.DS_Store
+Thumbs.db
