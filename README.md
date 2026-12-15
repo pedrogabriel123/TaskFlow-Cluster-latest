@@ -1,224 +1,311 @@
 # TaskFlow Cluster
 
-Sistema de submissão e processamento distribuído de tarefas de texto, desenvolvido com **FastAPI, PostgreSQL, RabbitMQ, Redis, React/Vite e Docker Swarm**.
+Sistema distribuído de gerenciamento e processamento de tarefas, desenvolvido como projeto acadêmico da disciplina de Sistemas Distribuídos.
 
-O projeto utiliza uma arquitetura distribuída na qual a aplicação é executada em containers gerenciados pelo Docker Swarm, enquanto PostgreSQL, RabbitMQ e Redis são serviços externos ao cluster.
+O projeto utiliza uma arquitetura baseada em microsserviços e processamento assíncrono, com Docker Swarm para orquestração, RabbitMQ para comunicação entre serviços, PostgreSQL para persistência dos dados e Redis para cache compartilhado.
 
-## 1. Arquitetura e responsabilidades
+## Índice
 
-- **FastAPI:** API REST para criar, listar e consultar tarefas.
-- **PostgreSQL:** fonte oficial dos dados; armazena tarefas, estados, leases e eventos da Outbox.
-- **Publisher:** lê eventos da Outbox e os publica no RabbitMQ com confirmação do broker.
-- **RabbitMQ:** distribui mensagens persistentes aos consumidores. Mensagens rejeitadas seguem para uma fila de retentativa com TTL.
-- **Workers:** adquirem tarefas por token/lease, processam o texto e persistem o resultado antes do ACK.
-- **Redis:** cache compartilhado no padrão *cache-aside* para consultas de tarefas e listagens. TTL padrão de 30 segundos. Se o Redis estiver indisponível, a consulta pode recorrer ao PostgreSQL.
-- **Frontend:** painel React servido pelo Nginx, que encaminha requisições `/api/` à API.
+1. [Visão geral](#1-visão-geral)
+2. [Arquitetura](#2-arquitetura)
+3. [Tecnologias utilizadas](#3-tecnologias-utilizadas)
+4. [Repositórios e imagens](#4-repositórios-e-imagens)
+5. [Estrutura do projeto](#5-estrutura-do-projeto)
+6. [Execução local](#6-execução-local)
+7. [Configuração do ambiente](#7-configuração-do-ambiente)
+8. [Implantação no Docker Swarm](#8-implantação-no-docker-swarm)
+9. [Verificação e monitoramento](#9-verificação-e-monitoramento)
+10. [Configuração das dependências externas](#10-configuração-das-dependências-externas)
+11. [Segurança](#11-segurança)
+12. [Documentação operacional](#12-documentação-operacional)
 
-O PostgreSQL permanece como fonte oficial dos dados. Redis é utilizado somente como cache, e RabbitMQ é responsável pela mensageria.
+---
 
-## 2. Operações de processamento
+## 1. Visão geral
 
-O sistema oferece as seguintes operações:
+O TaskFlow Cluster foi desenvolvido para demonstrar o funcionamento de um sistema distribuído, no qual diferentes componentes executam responsabilidades específicas e se comunicam por meio de serviços de rede.
 
-- `word_count`: contabiliza palavras.
-- `frequent_words`: identifica palavras frequentes.
-- `uppercase`: converte o texto para maiúsculas.
-- `text_stats`: calcula estatísticas do texto.
+A aplicação utiliza processamento assíncrono para permitir que tarefas sejam recebidas pela API, encaminhadas ao sistema de mensageria e processadas por trabalhadores independentes (*workers*).
 
-## 3. Imagens publicadas no Docker Hub
+### Componentes principais
 
-As imagens oficiais desta entrega estão disponíveis publicamente no Docker Hub.
+- **API:** recebe as requisições e disponibiliza os recursos da aplicação.
+- **Publisher:** publica as tarefas na fila de mensagens.
+- **Workers:** consomem e processam as tarefas de maneira independente.
+- **Frontend:** disponibiliza a interface de interação com o sistema.
+- **PostgreSQL:** armazena os dados persistentes da aplicação.
+- **RabbitMQ:** realiza a comunicação assíncrona entre os componentes.
+- **Redis:** fornece cache compartilhado para os serviços.
 
-| Componente | Imagem | Versão |
-|---|---|---|
-| Backend (API, Publisher e Workers) | `pedrog203/taskflow-cluster-backend` | `1.0.0` |
-| Frontend | `pedrog203/taskflow-cluster-frontend` | `1.0.0` |
+## 2. Arquitetura
 
-Repositórios:
+A arquitetura utiliza Docker Swarm para orquestrar os serviços da aplicação, enquanto PostgreSQL, RabbitMQ e Redis são disponibilizados externamente ao cluster.
 
-- [Backend — Docker Hub](https://hub.docker.com/r/pedrog203/taskflow-cluster-backend)
-- [Frontend — Docker Hub](https://hub.docker.com/r/pedrog203/taskflow-cluster-frontend)
+### Distribuição dos serviços
 
-As imagens possuem também a tag `latest`. Para implantação reproduzível, recomenda-se utilizar a versão fixa `1.0.0`.
+| Serviço | Réplicas | Responsabilidade |
+|---|---:|---|
+| API | 1 | Recebimento de requisições |
+| Publisher | 1 | Publicação de tarefas |
+| Worker | 2 | Processamento assíncrono |
+| Frontend | 1 | Interface da aplicação |
+| PostgreSQL | Externo | Persistência |
+| RabbitMQ | Externo | Mensageria |
+| Redis | Externo | Cache compartilhado |
+
+A configuração inicial prevê cinco réplicas distribuídas pelo Docker Swarm.
+
+### Comunicação entre os componentes
+
+- O Frontend se comunica com a API.
+- A API utiliza o PostgreSQL para persistência e o Redis para cache.
+- O Publisher publica mensagens no RabbitMQ.
+- Os Workers consomem as mensagens e executam o processamento.
+- Os componentes que necessitam de persistência ou cache acessam os serviços externos correspondentes.
+
+### Rede
+
+Os serviços da aplicação utilizam a rede overlay:
+
+`taskflow_cluster_rede`
+
+Essa rede permite a comunicação entre os serviços distribuídos pelos nós do Docker Swarm.
+
+## 3. Tecnologias utilizadas
+
+| Tecnologia | Finalidade |
+|---|---|
+| Python | Desenvolvimento do backend |
+| FastAPI | Disponibilização da API |
+| React | Interface frontend |
+| Vite | Construção do frontend |
+| Nginx | Servidor do frontend |
+| PostgreSQL | Banco de dados relacional |
+| RabbitMQ | Sistema de mensageria |
+| Redis | Cache compartilhado |
+| Docker | Containerização |
+| Docker Swarm | Orquestração dos serviços |
+| Docker Hub | Distribuição das imagens |
+| Git e GitHub | Versionamento e hospedagem do código |
+
+## 4. Repositórios e imagens
+
+### Código-fonte
+
+Repositório oficial do projeto:
+
+https://github.com/pedrogabriel123/TaskFlow-Cluster-limpo
+
+Para obter o código:
+
+```bash
+git clone https://github.com/pedrogabriel123/TaskFlow-Cluster-limpo.git
+
+cd TaskFlow-Cluster-limpo
+```
+
+### Imagens Docker
+
+As imagens já foram construídas e publicadas no Docker Hub.
+
+**Backend:**
+
+- Repositório: https://hub.docker.com/repository/docker/pedrog203/taskflow-cluster-backend
+- Imagem: `pedrog203/taskflow-cluster-backend:1.0.0`
+
+**Frontend:**
+
+- Repositório: https://hub.docker.com/repository/docker/pedrog203/taskflow-cluster-frontend
+- Imagem: `pedrog203/taskflow-cluster-frontend:1.0.0`
+
+As imagens também possuem a tag `latest`.
+
+Para implantação, recomenda-se utilizar a versão explícita `1.0.0`, evitando alterações inesperadas decorrentes da atualização da tag `latest`.
 
 ### Baixar as imagens
 
 ```bash
 docker pull pedrog203/taskflow-cluster-backend:1.0.0
+
 docker pull pedrog203/taskflow-cluster-frontend:1.0.0
 ```
 
-### Construir e publicar novas versões
+Como os repositórios são públicos, não é necessário autenticar no Docker Hub para realizar o download.
 
-A publicação deve ser realizada na máquina de desenvolvimento, após atualizar o código e validar as alterações.
+## 5. Estrutura do projeto
 
-Autenticar:
+A organização contempla os componentes da aplicação, arquivos de containerização, configurações de implantação e documentação.
 
-```bash
-docker login
+```text
+TaskFlow-Cluster-limpo/
+│
+├── backend/
+│   ├── app/
+│   ├── publisher/
+│   └── worker/
+│
+├── frontend/
+│   ├── src/
+│   ├── Dockerfile
+│   └── ...
+│
+├── deploy/
+│   └── swarm.yml
+│
+├── scripts/
+│   └── deploy-swarm.sh
+│
+├── tests/
+│
+├── Dockerfile
+├── compose.local.yml
+├── .dockerignore
+├── .gitignore
+├── .env.example
+├── README.md
+└── ROTEIRO-INSTALACAO-LABORATORIO.md
 ```
 
-Construir:
+A estrutura acima representa a organização lógica dos principais componentes. Consulte o repositório para visualizar todos os arquivos e diretórios da versão publicada.
+
+## 6. Execução local
+
+O projeto possui uma configuração local com Docker Compose para simular o ambiente de execução e permitir testes sem depender da infraestrutura do laboratório.
+
+### Pré-requisitos
+
+- Docker Engine;
+- Docker Compose;
+- Git;
+- Python e Node.js, caso seja necessário executar ou desenvolver componentes fora dos containers.
+
+### 6.1. Obter o projeto
 
 ```bash
-docker build \
-  -t pedrog203/taskflow-cluster-backend:1.0.0 \
-  .
+git clone https://github.com/pedrogabriel123/TaskFlow-Cluster-limpo.git
 
-docker build \
-  -t pedrog203/taskflow-cluster-frontend:1.0.0 \
-  ./frontend
+cd TaskFlow-Cluster-limpo
 ```
 
-Publicar:
-
-```bash
-docker push pedrog203/taskflow-cluster-backend:1.0.0
-docker push pedrog203/taskflow-cluster-frontend:1.0.0
-```
-
-Para uma nova versão, atualizar a tag e as referências correspondentes no arquivo `.env` e no processo de implantação.
-
-## 4. Requisitos
-
-### Execução local
-
-- Docker Engine.
-- Docker Compose plugin.
-
-### Implantação no laboratório
-
-- Docker Engine instalado nos nós.
-- Docker Swarm inicializado e com os nós conectados.
-- Pelo menos um nó manager disponível.
-- Acesso ao Docker Hub pelos nós que executarão os serviços.
-- PostgreSQL externo ao Swarm.
-- RabbitMQ externo ao Swarm.
-- Redis externo ao Swarm.
-- Conectividade entre os nós do cluster e os serviços externos.
-- Rede overlay `taskflow_cluster_rede`.
-
-## 5. Execução local completa
-
-A execução local utiliza containers de desenvolvimento e não depende dos serviços do laboratório.
-
-```bash
-docker compose -f compose.local.yml up --build
-```
-
-Acessos:
-
-| Serviço | Endereço |
-|---|---|
-| Frontend | http://localhost:8080 |
-| API | http://localhost:8000 |
-| Documentação OpenAPI | http://localhost:8000/docs |
-| Health da API | http://localhost:8000/health |
-| RabbitMQ Management | http://localhost:15672 |
-| PostgreSQL | localhost:5432 |
-| Redis | localhost:6379 |
-
-Credenciais locais do RabbitMQ Management:
-
-- Usuário: `taskflow`
-- Senha: `taskflow_dev_only`
-
-As credenciais definidas no `compose.local.yml` são exclusivamente para desenvolvimento. Nunca devem ser reutilizadas no laboratório.
-
-### Encerrar a execução local
-
-```bash
-docker compose -f compose.local.yml down
-```
-
-Para remover também os volumes locais e os dados de desenvolvimento:
-
-```bash
-docker compose -f compose.local.yml down -v
-```
-
-**Atenção:** o segundo comando apaga os dados persistidos nos volumes locais. Não deve ser utilizado no ambiente do laboratório.
-
-## 6. Configuração do laboratório
-
-A implantação utiliza o arquivo `.env` para fornecer as configurações dos serviços externos e as referências das imagens.
-
-Criar o arquivo:
+### 6.2. Preparar as variáveis de ambiente
 
 ```bash
 cp .env.example .env
 ```
 
-Editar:
+Edite o arquivo `.env` conforme a configuração local.
+
+**Importante:** o arquivo `.env.example` é apenas um modelo. Os endereços e credenciais devem corresponder aos serviços utilizados no ambiente local.
+
+### 6.3. Iniciar os serviços
 
 ```bash
-nano .env
+docker compose -f compose.local.yml up -d --build
 ```
 
-Preencher as variáveis com os valores fornecidos pelo administrador do laboratório:
+### 6.4. Verificar os containers
 
-| Variável | Descrição |
+```bash
+docker compose -f compose.local.yml ps
+```
+
+### 6.5. Consultar os logs
+
+```bash
+docker compose -f compose.local.yml logs -f
+```
+
+Para acompanhar um serviço específico:
+
+```bash
+docker compose -f compose.local.yml logs -f api
+```
+
+O nome do serviço deve corresponder ao definido no arquivo Compose.
+
+## 7. Configuração do ambiente
+
+As configurações da aplicação são fornecidas por variáveis de ambiente.
+
+O arquivo `.env.example` apresenta os nomes das variáveis necessárias.
+
+### PostgreSQL
+
+| Variável | Finalidade |
 |---|---|
-| `POSTGRES_HOST` | Endereço do servidor PostgreSQL |
-| `POSTGRES_PORT` | Porta PostgreSQL; padrão `5432` |
-| `POSTGRES_DB` | Nome do banco de dados |
-| `POSTGRES_USER` | Usuário do banco |
-| `POSTGRES_PASSWORD` | Senha do banco |
-| `RABBITMQ_HOST` | Endereço do RabbitMQ |
-| `RABBITMQ_PORT` | Porta RabbitMQ; padrão `5672` |
-| `RABBITMQ_USER` | Usuário do RabbitMQ |
-| `RABBITMQ_PASSWORD` | Senha do RabbitMQ |
-| `RABBITMQ_QUEUE` | Fila principal; padrão `taskflow.tasks` |
-| `RABBITMQ_VHOST` | Virtual host; padrão `/` |
-| `REDIS_ENABLED` | Habilita ou desabilita o Redis |
-| `REDIS_HOST` | Endereço do Redis |
-| `REDIS_PORT` | Porta Redis; padrão `6379` |
-| `REDIS_USER` | Usuário Redis, quando aplicável |
-| `REDIS_PASSWORD` | Senha Redis, quando aplicável |
-| `REDIS_DB` | Índice do banco Redis; padrão `0` |
-| `REDIS_CACHE_TTL` | Tempo de vida do cache; padrão `30` segundos |
-| `REDIS_TIMEOUT` | Timeout de conexão; padrão `0.5` segundo |
-| `TASKFLOW_IMAGE` | Imagem do backend |
-| `TASKFLOW_FRONTEND_IMAGE` | Imagem do frontend |
+| `POSTGRES_HOST` | Endereço do servidor |
+| `POSTGRES_PORT` | Porta do PostgreSQL |
+| `POSTGRES_DB` | Nome do banco |
+| `POSTGRES_USER` | Usuário |
+| `POSTGRES_PASSWORD` | Senha |
 
-Referências padrão desta entrega:
+### RabbitMQ
+
+| Variável | Finalidade |
+|---|---|
+| `RABBITMQ_HOST` | Endereço do servidor |
+| `RABBITMQ_PORT` | Porta AMQP |
+| `RABBITMQ_USER` | Usuário |
+| `RABBITMQ_PASSWORD` | Senha |
+| `RABBITMQ_QUEUE` | Fila utilizada |
+| `RABBITMQ_VHOST` | Virtual host |
+
+### Redis
+
+| Variável | Finalidade |
+|---|---|
+| `REDIS_ENABLED` | Habilita ou desabilita o cache |
+| `REDIS_HOST` | Endereço do servidor |
+| `REDIS_PORT` | Porta do Redis |
+| `REDIS_USER` | Usuário, quando aplicável |
+| `REDIS_PASSWORD` | Senha, quando aplicável |
+| `REDIS_DB` | Índice do banco Redis |
+| `REDIS_CACHE_TTL` | Tempo de vida do cache |
+| `REDIS_TIMEOUT` | Tempo limite de conexão |
+
+### Imagens da aplicação
 
 ```env
 TASKFLOW_IMAGE=pedrog203/taskflow-cluster-backend:1.0.0
+
 TASKFLOW_FRONTEND_IMAGE=pedrog203/taskflow-cluster-frontend:1.0.0
 ```
 
-Os endereços e as credenciais dos serviços externos devem ser fornecidos pelo administrador. Os valores ilustrativos de `.env.example` não representam credenciais reais.
+Os valores devem corresponder às imagens publicadas no Docker Hub.
 
-O Redis é tratado como serviço externo, assim como PostgreSQL e RabbitMQ. A stack não cria outro Redis: conecta-se ao endereço informado em `REDIS_HOST`.
+## 8. Implantação no Docker Swarm
 
-**Segurança:**
+A implantação no ambiente do laboratório utiliza o arquivo:
 
-- Não compartilhar o arquivo `.env`.
-- Não versionar o `.env` no Git.
-- Não publicar senhas ou credenciais no Docker Hub.
-- O `.env` está protegido pelo `.gitignore`.
-- O `.dockerignore` exclui o `.env` do contexto de construção das imagens.
-- Em ambiente compartilhado ou de produção, recomenda-se utilizar Docker Secrets para credenciais.
+`deploy/swarm.yml`
 
-## 7. Implantação no Docker Swarm
+O arquivo define os serviços, imagens, comandos de inicialização, portas, réplicas, variáveis de ambiente e rede overlay.
 
-A stack utiliza quatro serviços:
+### 8.1. Verificar o estado do Swarm
 
-| Serviço | Imagem | Réplicas |
-|---|---|---:|
-| API | Backend | 1 |
-| Publisher | Backend | 1 |
-| Worker | Backend | 2 |
-| Frontend | Frontend | 1 |
+```bash
+docker info --format '{{.Swarm.LocalNodeState}}'
+```
 
-Total: cinco réplicas distribuídas entre os nós do Swarm.
+O resultado esperado é:
 
-PostgreSQL, RabbitMQ e Redis são externos ao Swarm e não são criados pela stack.
+```text
+active
+```
 
-### 7.1. Criar a rede overlay
+### 8.2. Verificar a rede overlay
 
-Executar em um nó manager:
+```bash
+docker network ls
+```
+
+A rede esperada é:
+
+```text
+taskflow_cluster_rede
+```
+
+Caso ainda não exista, deverá ser criada pelo responsável pelo cluster:
 
 ```bash
 docker network create \
@@ -227,27 +314,23 @@ docker network create \
   taskflow_cluster_rede
 ```
 
-Se a rede já existir, não é necessário criá-la novamente.
+Não execute novamente se a rede já existir.
 
-### 7.2. Carregar as variáveis de ambiente
+### 8.3. Configurar as variáveis
 
-Na pasta raiz do projeto:
+O responsável pelo laboratório deverá preencher as configurações reais de PostgreSQL, RabbitMQ e Redis no ambiente seguro de implantação.
 
-```bash
-set -a
-source .env
-set +a
-```
+Não utilize credenciais ilustrativas do `.env.example`.
 
-### 7.3. Validar a configuração
+### 8.4. Validar a configuração
 
 ```bash
 docker stack config -c deploy/swarm.yml
 ```
 
-### 7.4. Implantar a stack
+Essa operação permite verificar a configuração expandida do stack, mas não comprova a conectividade com os serviços externos.
 
-Executar em um manager:
+### 8.5. Implantar a aplicação
 
 ```bash
 docker stack deploy \
@@ -256,158 +339,113 @@ docker stack deploy \
   taskflow
 ```
 
-O Docker Swarm utilizará as referências das imagens definidas em `TASKFLOW_IMAGE` e `TASKFLOW_FRONTEND_IMAGE`.
+O Docker Swarm fará o download das imagens necessárias e iniciará os serviços conforme a configuração.
 
-Como os repositórios desta entrega são públicos, os nós podem baixar as imagens sem autenticação. O parâmetro `--with-registry-auth` também permite transmitir as credenciais do registry quando necessário.
+## 9. Verificação e monitoramento
 
-### 7.5. Verificar a implantação
-
-Consultar os serviços:
+### Verificar os serviços
 
 ```bash
 docker stack services taskflow
 ```
 
-Consultar as tarefas:
+### Verificar as tarefas e réplicas
 
 ```bash
 docker stack ps taskflow
 ```
 
-Consultar os logs:
+### Consultar os logs da API
 
 ```bash
 docker service logs -f taskflow_api
+```
+
+### Consultar os logs do Publisher
+
+```bash
 docker service logs -f taskflow_publisher
+```
+
+### Consultar os logs dos Workers
+
+```bash
 docker service logs -f taskflow_worker
+```
+
+### Consultar os logs do Frontend
+
+```bash
 docker service logs -f taskflow_frontend
 ```
 
-### 7.6. Endereços de acesso
+### Verificar a saúde da API
 
-Substituir `IP_DO_CLUSTER` pelo endereço IP acessível do cluster:
-
-- Frontend: `http://IP_DO_CLUSTER:8080`
-- API: `http://IP_DO_CLUSTER:8000`
-- Documentação OpenAPI: `http://IP_DO_CLUSTER:8000/docs`
-- Health da API: `http://IP_DO_CLUSTER:8000/health`
-
-As portas publicadas pelo Swarm são `8080` para o frontend e `8000` para a API.
-
-## 8. Script de implantação
-
-O projeto também possui o script:
+Quando a API estiver acessível pela porta configurada:
 
 ```bash
-scripts/deploy-swarm.sh
+curl http://IP_DO_SERVIDOR:8000/health
 ```
 
-Esse script realiza, em sequência:
+A resposta esperada, quando as dependências estiverem disponíveis, é semelhante a:
 
-1. Carregamento das variáveis do `.env`.
-2. Construção da imagem do backend.
-3. Construção da imagem do frontend.
-4. Publicação das imagens no registry.
-5. Implantação da stack no Swarm.
-
-Executar somente na máquina de desenvolvimento, quando houver necessidade de construir e publicar novas imagens e realizar a implantação.
-
-```bash
-chmod +x scripts/deploy-swarm.sh
-./scripts/deploy-swarm.sh
+```json
+{
+  "status": "healthy",
+  "database": "connected",
+  "redis": "connected"
+}
 ```
 
-**Importante:** para a instalação das imagens já publicadas no laboratório, utilizar diretamente o procedimento da seção 7. Não é necessário reconstruir as imagens no cluster.
+A resposta efetiva depende da implementação e do estado dos serviços externos.
 
-## 9. API
-
-Principais endpoints:
-
-| Método | Endpoint | Descrição |
-|---|---|---|
-| POST | `/tasks` | Cria uma tarefa e seu evento Outbox na mesma transação PostgreSQL |
-| GET | `/tasks` | Lista tarefas |
-| GET | `/tasks/{id}` | Consulta uma tarefa |
-| GET | `/health` | Verifica PostgreSQL e informa o estado do Redis |
-
-As consultas de tarefas e listagens utilizam cache Redis, respeitando o TTL configurado.
-
-### Exemplo de criação de tarefa
-
-```bash
-curl -X POST http://localhost:8000/tasks \
-  -H 'Content-Type: application/json' \
-  -d '{"input_text":"Sistemas distribuidos com filas e workers","operation":"word_count"}'
-```
-
-## 10. Testes e validação
-
-Instalar dependências:
-
-```bash
-python -m pip install -r backend/requirements.txt
-```
-
-Compilar os módulos:
-
-```bash
-python -m compileall -q backend/app backend/messaging backend/publisher backend/worker
-```
-
-Executar testes:
-
-```bash
-pytest -q
-```
-
-Os testes unitários não substituem a validação integrada com as instâncias reais do laboratório.
-
-Na validação integrada, recomenda-se:
-
-1. Criar uma tarefa pela API.
-2. Confirmar o registro no PostgreSQL.
-3. Confirmar a publicação do evento pelo Publisher.
-4. Confirmar o consumo pelo Worker.
-5. Verificar a transição `pending -> processing -> completed`.
-6. Confirmar o resultado persistido no PostgreSQL.
-7. Verificar o ACK da mensagem no RabbitMQ.
-8. Verificar o comportamento do cache Redis.
-
-## 11. Estrutura principal
+### Acesso ao frontend
 
 ```text
-backend/
-  app/                 API, configuração, PostgreSQL, Redis e processamento
-  messaging/           Interface de filas e adaptador RabbitMQ
-  publisher/           Publicação da Outbox
-  worker/              Consumidor e execução distribuída
-
-frontend/              Aplicação React e imagem Nginx
-
-deploy/
-  swarm.yml            Definição da stack Docker Swarm
-
-scripts/
-  deploy-swarm.sh      Build, publicação e implantação
-
-compose.local.yml      Ambiente local completo
-Dockerfile             Imagem do backend
-.env.example           Modelo de configuração
-.dockerignore          Exclusões do contexto Docker
-.gitignore             Exclusões do Git
+http://IP_DO_SERVIDOR:8080
 ```
 
-## 12. Limites conhecidos
+O endereço deverá ser substituído pelo IP ou DNS disponibilizado pelo laboratório.
 
-- O cache possui consistência eventual limitada pelo TTL em caso de falha durante a invalidação. O PostgreSQL permanece como fonte oficial.
-- O Publisher está configurado com uma réplica por simplicidade operacional. A Outbox implementa reivindicação transacional com `FOR UPDATE SKIP LOCKED` e lease.
-- A fila de retentativa utiliza atraso fixo de 5 segundos. Uma política com backoff exponencial, limite de tentativas e fila de mensagens mortas poderá ser adicionada conforme a necessidade do cenário.
-- A criação de tabelas é idempotente por meio de `init_db`. Para evolução do esquema, recomenda-se adotar migrações versionadas, como Alembic.
-- A implantação no laboratório depende da disponibilidade e da configuração correta dos serviços externos PostgreSQL, RabbitMQ e Redis.
-- A publicação das imagens no Docker Hub não comprova, por si só, a disponibilidade dos serviços externos nem a execução bem-sucedida da aplicação no cluster do laboratório.
+## 10. Configuração das dependências externas
+
+O ambiente de laboratório deve disponibilizar os seguintes serviços fora do Docker Swarm:
+
+| Serviço | Porta padrão | Finalidade |
+|---|---:|---|
+| PostgreSQL | 5432 | Persistência |
+| RabbitMQ | 5672 | Mensageria AMQP |
+| Redis | 6379 | Cache |
+
+Os endereços e as credenciais serão fornecidos pelo responsável pela infraestrutura.
+
+É necessário garantir que os nós do Swarm consigam estabelecer conexões com esses serviços.
+
+A implantação não estará pronta apenas com o download das imagens: as dependências externas precisam estar acessíveis e corretamente configuradas.
+
+## 11. Segurança
+
+- Nunca publique o arquivo `.env` no GitHub.
+- Não armazene senhas reais nos arquivos de documentação.
+- Não compartilhe credenciais por meio de repositórios públicos.
+- Utilize somente credenciais fornecidas e autorizadas pelo laboratório.
+- Restrinja o acesso às portas e aos serviços conforme as políticas de rede.
+- Em ambientes de produção, prefira mecanismos de gerenciamento de segredos, como Docker Secrets, quando compatíveis com a aplicação e a infraestrutura.
+
+O arquivo `.env.example` deve conter somente nomes de variáveis e valores ilustrativos.
+
+## 12. Documentação operacional
+
+Para a implantação no ambiente do laboratório, consulte:
+
+**[ROTEIRO-INSTALACAO-LABORATORIO.md](./ROTEIRO-INSTALACAO-LABORATORIO.md)**
+
+Esse documento reúne os procedimentos para preparar o ambiente, configurar as dependências externas, implantar os serviços no Docker Swarm e verificar o funcionamento da aplicação.
 
 ---
 
-**Docker Hub:** [pedrog203](https://hub.docker.com/u/pedrog203)
+**Projeto acadêmico — Sistemas Distribuídos**
 
-**Imagens:** [Backend](https://hub.docker.com/r/pedrog203/taskflow-cluster-backend) | [Frontend](https://hub.docker.com/r/pedrog203/taskflow-cluster-frontend)
+**Repositório:** https://github.com/pedrogabriel123/TaskFlow-Cluster-limpo
+
+**Docker Hub:** https://hub.docker.com/u/pedrog203

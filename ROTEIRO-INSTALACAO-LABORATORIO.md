@@ -1,102 +1,107 @@
-# TaskFlow Cluster — Roteiro de instalação no laboratório
+# Roteiro de Instalação — TaskFlow Cluster
 
-**Versão das imagens:** 1.0.0  
-**Registro:** Docker Hub  
-**Namespace:** `pedrog203`
+**Documento operacional para implantação no ambiente do laboratório**
 
-## 1. Imagens oficiais
+## 1. Objetivo
 
-| Componente | Imagem |
-|---|---|
-| Backend — API, Publisher e Workers | `pedrog203/taskflow-cluster-backend:1.0.0` |
-| Frontend | `pedrog203/taskflow-cluster-frontend:1.0.0` |
+Este documento apresenta os procedimentos necessários para implantar o TaskFlow Cluster no ambiente disponibilizado pelo laboratório, utilizando Docker Swarm.
 
-Repositórios:
+A aplicação já possui imagens Docker construídas e publicadas no Docker Hub. Portanto, não é necessário reconstruir as imagens durante a implantação.
 
-- https://hub.docker.com/r/pedrog203/taskflow-cluster-backend
-- https://hub.docker.com/r/pedrog203/taskflow-cluster-frontend
+O responsável pelo ambiente deverá configurar as dependências externas, preparar a rede do Swarm, fornecer as variáveis de ambiente e executar a implantação dos serviços.
 
-As imagens são públicas. Não é necessário executar `docker build` ou `docker push` no laboratório.
+## 2. Informações do projeto
 
-## 2. Arquitetura esperada
+### Repositório GitHub
 
-O Docker Swarm executará:
+https://github.com/pedrogabriel123/TaskFlow-Cluster-limpo
 
-| Serviço | Réplicas |
+### Imagens Docker
+
+**Backend:**
+
+`pedrog203/taskflow-cluster-backend:1.0.0`
+
+https://hub.docker.com/repository/docker/pedrog203/taskflow-cluster-backend
+
+**Frontend:**
+
+`pedrog203/taskflow-cluster-frontend:1.0.0`
+
+https://hub.docker.com/repository/docker/pedrog203/taskflow-cluster-frontend
+
+As imagens são públicas e podem ser baixadas sem autenticação.
+
+## 3. Arquitetura de implantação
+
+A aplicação é executada no Docker Swarm, enquanto os serviços de persistência, mensageria e cache são disponibilizados externamente.
+
+### Serviços da aplicação
+
+| Serviço | Réplicas | Porta |
+|---|---:|---:|
+| API | 1 | 8000 |
+| Publisher | 1 | Interna |
+| Worker | 2 | Interna |
+| Frontend | 1 | 8080 |
+
+### Dependências externas
+
+| Serviço | Porta padrão |
 |---|---:|
-| API | 1 |
-| Publisher | 1 |
-| Worker | 2 |
-| Frontend | 1 |
-| **Total** | **5** |
+| PostgreSQL | 5432 |
+| RabbitMQ | 5672 |
+| Redis | 6379 |
 
-Serviços externos ao Swarm:
+A configuração inicial prevê cinco réplicas da aplicação.
 
-- PostgreSQL.
-- RabbitMQ.
-- Redis.
+## 4. Pré-requisitos
 
-Todos os nós que executarem os serviços da aplicação devem possuir conectividade de rede com os serviços externos.
+Antes da implantação, o responsável deverá verificar:
 
-## 3. Informações que o administrador deve fornecer
+- [ ] Cluster Docker Swarm inicializado e operacional.
+- [ ] Acesso administrativo ao nó Manager.
+- [ ] Nós do cluster com conectividade de rede.
+- [ ] Docker Engine instalado nos nós necessários.
+- [ ] Conectividade com o Docker Hub.
+- [ ] PostgreSQL externo disponível.
+- [ ] RabbitMQ externo disponível.
+- [ ] Redis externo disponível.
+- [ ] Credenciais válidas dos serviços externos.
+- [ ] Portas necessárias liberadas na infraestrutura.
+- [ ] Endereços dos serviços externos conhecidos.
 
-Antes da implantação, obter os seguintes dados.
+**Importante:** os endereços e as credenciais de PostgreSQL, RabbitMQ e Redis devem ser fornecidos pelo laboratório. Não utilize os valores ilustrativos do `.env.example`.
 
-### 3.1. Cluster
+## 5. Obter os arquivos de implantação
 
-| Informação | Valor |
-|---|---|
-| IP do manager | A preencher |
-| IPs dos workers | A preencher |
-| Nome da rede overlay | `taskflow_cluster_rede` |
-| Porta frontend | `8080` |
-| Porta API | `8000` |
+O responsável poderá obter os arquivos de duas maneiras.
 
-### 3.2. PostgreSQL
+### Opção A — Clonar o repositório
 
-| Variável | Valor |
-|---|---|
-| `POSTGRES_HOST` | Endereço do servidor |
-| `POSTGRES_PORT` | `5432` ou porta fornecida |
-| `POSTGRES_DB` | Nome do banco |
-| `POSTGRES_USER` | Usuário |
-| `POSTGRES_PASSWORD` | Senha |
+```bash
+git clone https://github.com/pedrogabriel123/TaskFlow-Cluster-limpo.git
 
-O usuário precisa possuir permissões suficientes para a aplicação criar e atualizar as tabelas necessárias.
+cd TaskFlow-Cluster-limpo
+```
 
-### 3.3. RabbitMQ
+Essa alternativa disponibiliza os arquivos de configuração, documentação e scripts do projeto.
 
-| Variável | Valor |
-|---|---|
-| `RABBITMQ_HOST` | Endereço do servidor |
-| `RABBITMQ_PORT` | `5672` ou porta fornecida |
-| `RABBITMQ_USER` | Usuário |
-| `RABBITMQ_PASSWORD` | Senha |
-| `RABBITMQ_QUEUE` | `taskflow.tasks` |
-| `RABBITMQ_VHOST` | `/` ou vhost fornecido |
+### Opção B — Obter somente os arquivos necessários
 
-O usuário precisa ter permissões de leitura, escrita e configuração necessárias para as filas utilizadas pela aplicação.
+Caso não seja necessário acessar o código-fonte, basta disponibilizar os arquivos de implantação, principalmente:
 
-### 3.4. Redis
+```text
+deploy/swarm.yml
+```
 
-| Variável | Valor |
-|---|---|
-| `REDIS_ENABLED` | `true` |
-| `REDIS_HOST` | Endereço do servidor |
-| `REDIS_PORT` | `6379` ou porta fornecida |
-| `REDIS_USER` | Usuário, se aplicável |
-| `REDIS_PASSWORD` | Senha, se aplicável |
-| `REDIS_DB` | `0` |
-| `REDIS_CACHE_TTL` | `30` |
-| `REDIS_TIMEOUT` | `0.5` |
+Também é necessário preparar o arquivo de variáveis de ambiente no diretório de trabalho utilizado para executar a implantação.
 
-Se o Redis não utilizar autenticação, deixar `REDIS_USER` e `REDIS_PASSWORD` vazios.
+O arquivo `.env.example` pode ser consultado como referência para identificar as variáveis exigidas.
 
-## 4. Preparação do cluster
+## 6. Verificar o Docker Swarm
 
-Os comandos desta seção devem ser executados no nó manager.
-
-### 4.1. Verificar o estado do Swarm
+No nó Manager, execute:
 
 ```bash
 docker info --format '{{.Swarm.LocalNodeState}}'
@@ -108,23 +113,31 @@ Resultado esperado:
 active
 ```
 
-Consultar os nós:
+Para visualizar os nós:
 
 ```bash
 docker node ls
 ```
 
-Todos os nós que participarão da implantação devem estar disponíveis (`Ready`) e ativos (`Active`).
+O comando deverá apresentar os nós participantes do cluster e seus respectivos estados.
 
-### 4.2. Criar a rede overlay
+Caso o Swarm ainda não esteja inicializado, sua configuração deverá ser realizada pelo administrador da infraestrutura, conforme a política do laboratório.
 
-Verificar se a rede existe:
+**Não inicialize um novo Swarm sobre uma infraestrutura já administrada sem autorização.**
+
+## 7. Criar ou verificar a rede overlay
+
+A aplicação utiliza a rede:
+
+`taskflow_cluster_rede`
+
+Verifique sua existência:
 
 ```bash
-docker network inspect taskflow_cluster_rede
+docker network ls
 ```
 
-Se não existir, criar:
+Se ainda não existir, execute no Manager:
 
 ```bash
 docker network create \
@@ -133,69 +146,87 @@ docker network create \
   taskflow_cluster_rede
 ```
 
-Verificar:
+Caso já exista, não é necessário recriá-la.
+
+Essa rede permite que os serviços da aplicação se comuniquem independentemente do nó em que suas réplicas estejam executando.
+
+## 8. Verificar a conectividade com os serviços externos
+
+Antes da implantação, confirme que os nós do Swarm conseguem alcançar os servidores externos.
+
+### Portas necessárias
+
+| Serviço | Porta |
+|---|---:|
+| PostgreSQL | 5432 |
+| RabbitMQ | 5672 |
+| Redis | 6379 |
+
+No Linux, pode-se utilizar `nc` para testar a conectividade TCP:
 
 ```bash
-docker network inspect taskflow_cluster_rede
-```
+nc -vz -w 5 IP_POSTGRESQL 5432
 
-A rede deve possuir o driver `overlay`.
-
-## 5. Verificar conectividade com os serviços externos
-
-Executar testes de conectividade a partir dos nós que executarão os containers.
-
-Substituir os endereços pelos valores fornecidos pelo administrador.
-
-```bash
-nc -vz -w 5 IP_POSTGRES 5432
 nc -vz -w 5 IP_RABBITMQ 5672
+
 nc -vz -w 5 IP_REDIS 6379
 ```
 
-Se as portas fornecidas forem diferentes, ajustar os comandos.
+Substitua os endereços pelos fornecidos pelo laboratório.
 
-Esses testes verificam conectividade TCP. Eles não comprovam que usuário, senha, banco, vhost ou permissões estejam corretos.
+Uma conexão TCP bem-sucedida indica que a porta está acessível, mas não comprova que as credenciais ou a configuração do serviço estejam corretas.
 
-A autenticação deverá ser validada pela aplicação ou por ferramentas específicas dos respectivos serviços.
+As verificações de autenticação devem ser realizadas com ferramentas apropriadas e credenciais autorizadas.
 
-## 6. Preparar a configuração da aplicação
+## 9. Baixar as imagens Docker
 
-Na máquina que possui a pasta do projeto, ou em uma pasta de implantação contendo `deploy/swarm.yml` e `.env`, criar o arquivo de configuração:
+As imagens estão publicadas no Docker Hub.
 
-```bash
-cp .env.example .env
-```
-
-Editar:
+Execute no ambiente de administração:
 
 ```bash
-nano .env
+docker pull pedrog203/taskflow-cluster-backend:1.0.0
+
+docker pull pedrog203/taskflow-cluster-frontend:1.0.0
 ```
 
-Preencher o arquivo com os valores reais fornecidos pelo administrador.
+Verifique se foram baixadas:
 
-### 6.1. Modelo do arquivo `.env`
+```bash
+docker images
+```
+
+O Docker Swarm também pode realizar o download automaticamente durante a implantação.
+
+Como os repositórios são públicos, não é necessário executar `docker login` para baixar as imagens.
+
+## 10. Configurar as variáveis de ambiente
+
+O arquivo `deploy/swarm.yml` utiliza variáveis de ambiente para conectar os serviços às dependências externas.
+
+O responsável deverá criar um arquivo `.env` no ambiente de implantação e preencher os valores reais fornecidos pelo laboratório.
+
+### 10.1. Modelo de configuração
 
 ```env
 # PostgreSQL externo
-POSTGRES_HOST=IP_POSTGRES
+POSTGRES_HOST=
 POSTGRES_PORT=5432
-POSTGRES_DB=NOME_DO_BANCO
-POSTGRES_USER=USUARIO_POSTGRES
-POSTGRES_PASSWORD=SENHA_POSTGRES
+POSTGRES_DB=
+POSTGRES_USER=
+POSTGRES_PASSWORD=
 
 # RabbitMQ externo
-RABBITMQ_HOST=IP_RABBITMQ
+RABBITMQ_HOST=
 RABBITMQ_PORT=5672
-RABBITMQ_USER=USUARIO_RABBITMQ
-RABBITMQ_PASSWORD=SENHA_RABBITMQ
+RABBITMQ_USER=
+RABBITMQ_PASSWORD=
 RABBITMQ_QUEUE=taskflow.tasks
 RABBITMQ_VHOST=/
 
 # Redis externo
 REDIS_ENABLED=true
-REDIS_HOST=IP_REDIS
+REDIS_HOST=
 REDIS_PORT=6379
 REDIS_USER=
 REDIS_PASSWORD=
@@ -208,21 +239,45 @@ TASKFLOW_IMAGE=pedrog203/taskflow-cluster-backend:1.0.0
 TASKFLOW_FRONTEND_IMAGE=pedrog203/taskflow-cluster-frontend:1.0.0
 ```
 
-Substituir todos os valores ilustrativos pelos dados reais.
+Os campos vazios deverão ser preenchidos com as informações reais do laboratório.
 
-**Não utilizar literalmente `IP_POSTGRES`, `SENHA_POSTGRES` ou outros valores de exemplo.**
+As credenciais devem ser armazenadas e manipuladas de maneira segura.
 
-Não compartilhar o arquivo `.env` por e-mail, mensagens públicas ou repositórios Git.
+### 10.2. Validar as variáveis obrigatórias
 
-## 7. Preparar a implantação no manager
+Antes de continuar, confira se as configurações necessárias foram preenchidas.
 
-Na máquina que contém os arquivos `deploy/swarm.yml` e `.env`, acessar a pasta raiz do projeto:
+O seguinte procedimento verifica a presença dos valores obrigatórios sem exibir as senhas:
 
 ```bash
-cd CAMINHO/TaskFlow-Cluster-limpo
+set -a
+source .env
+set +a
+
+for variavel in \
+  POSTGRES_HOST \
+  POSTGRES_DB \
+  POSTGRES_USER \
+  POSTGRES_PASSWORD \
+  RABBITMQ_HOST \
+  RABBITMQ_USER \
+  RABBITMQ_PASSWORD \
+  REDIS_HOST
+do
+  if [ -z "${!variavel}" ]; then
+    echo "ERRO: variável obrigatória não preenchida: $variavel"
+    exit 1
+  fi
+done
+
+echo "Variáveis obrigatórias preenchidas."
 ```
 
-Carregar as variáveis:
+**Atenção:** esse exemplo utiliza Bash. O arquivo `.env` deve possuir sintaxe compatível com `source`; valores contendo caracteres especiais devem ser adequadamente protegidos. Não compartilhe a saída de comandos que exibam o conteúdo completo desse arquivo.
+
+### 10.3. Carregar as variáveis no terminal
+
+Como o comando `docker stack deploy` não utiliza automaticamente o arquivo `.env` da mesma maneira que o Docker Compose, carregue as variáveis no shell:
 
 ```bash
 set -a
@@ -230,50 +285,33 @@ source .env
 set +a
 ```
 
-Verificar se as variáveis obrigatórias estão preenchidas, sem exibir as senhas:
+Mantenha esse terminal aberto durante a validação e a implantação.
 
-```bash
-: "${POSTGRES_HOST:?POSTGRES_HOST não configurado}"
-: "${POSTGRES_DB:?POSTGRES_DB não configurado}"
-: "${POSTGRES_USER:?POSTGRES_USER não configurado}"
-: "${POSTGRES_PASSWORD:?POSTGRES_PASSWORD não configurado}"
+## 11. Validar o arquivo de implantação
 
-: "${RABBITMQ_HOST:?RABBITMQ_HOST não configurado}"
-: "${RABBITMQ_USER:?RABBITMQ_USER não configurado}"
-: "${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD não configurado}"
-
-: "${REDIS_HOST:?REDIS_HOST não configurado}"
-
-: "${TASKFLOW_IMAGE:?TASKFLOW_IMAGE não configurado}"
-: "${TASKFLOW_FRONTEND_IMAGE:?TASKFLOW_FRONTEND_IMAGE não configurado}"
-```
-
-Validar a configuração da stack:
+Com as variáveis carregadas, execute:
 
 ```bash
 docker stack config -c deploy/swarm.yml
 ```
 
-Se houver erro, corrigir antes de continuar.
+O comando apresenta a configuração final expandida do stack.
 
-## 8. Baixar as imagens
+Verifique se:
 
-Como os repositórios são públicos, não é necessário autenticar no Docker Hub para realizar os downloads.
+- As imagens correspondem às publicadas no Docker Hub.
+- As variáveis de ambiente estão preenchidas corretamente.
+- A rede utilizada é `taskflow_cluster_rede`.
+- As quantidades de réplicas estão corretas.
+- As portas correspondem às definidas no projeto.
 
-No manager, executar:
+**Segurança:** a saída expandida pode conter credenciais. Não a publique, compartilhe ou anexe a chamados sem remover os valores sensíveis.
 
-```bash
-docker pull pedrog203/taskflow-cluster-backend:1.0.0
-docker pull pedrog203/taskflow-cluster-frontend:1.0.0
-```
+A validação do arquivo não comprova que os serviços externos estejam acessíveis. Essa verificação deve ser realizada separadamente.
 
-O Swarm também poderá baixar as imagens automaticamente nos nós que precisarem executá-las.
+## 12. Implantar a aplicação
 
-Se houver restrição de acesso ao Docker Hub, verificar a conectividade e as políticas de rede do laboratório.
-
-## 9. Implantar a aplicação
-
-Com as variáveis carregadas, a rede criada e os serviços externos disponíveis, executar no manager:
+Após confirmar a rede, as variáveis, as imagens e a conectividade com os serviços externos, execute no nó Manager:
 
 ```bash
 docker stack deploy \
@@ -282,198 +320,197 @@ docker stack deploy \
   taskflow
 ```
 
-O comando cria ou atualiza os serviços da stack `taskflow`.
+O Docker Swarm criará ou atualizará os serviços definidos no arquivo de implantação.
 
-## 10. Acompanhar a implantação
+O uso de `--with-registry-auth` encaminha as informações de autenticação do registry aos nós, quando necessárias. Como as imagens são públicas, o acesso autenticado ao Docker Hub não é requisito para baixá-las.
 
-Consultar os serviços:
+## 13. Verificar a implantação
+
+### 13.1. Verificar os serviços
 
 ```bash
 docker stack services taskflow
 ```
 
-Resultado esperado:
+A distribuição esperada é:
 
 | Serviço | Réplicas desejadas |
 |---|---:|
-| `taskflow_api` | 1/1 |
-| `taskflow_publisher` | 1/1 |
-| `taskflow_worker` | 2/2 |
-| `taskflow_frontend` | 1/1 |
+| taskflow_api | 1 |
+| taskflow_publisher | 1 |
+| taskflow_worker | 2 |
+| taskflow_frontend | 1 |
 
-Consultar as tarefas:
+O estado efetivo deverá apresentar as réplicas em execução.
+
+### 13.2. Verificar as tarefas
 
 ```bash
 docker stack ps taskflow
 ```
 
-Consultar os logs individualmente:
+O comando apresenta as tarefas distribuídas pelos nós, permitindo identificar serviços em execução ou com falhas.
+
+### 13.3. Consultar os logs
+
+API:
 
 ```bash
 docker service logs -f taskflow_api
 ```
 
+Publisher:
+
 ```bash
 docker service logs -f taskflow_publisher
 ```
+
+Workers:
 
 ```bash
 docker service logs -f taskflow_worker
 ```
 
+Frontend:
+
 ```bash
 docker service logs -f taskflow_frontend
 ```
 
-Para sair do acompanhamento dos logs, pressionar `Ctrl + C`. Isso não interrompe os serviços.
+## 14. Testar o funcionamento da aplicação
 
-## 11. Acessar a aplicação
-
-Substituir `IP_DO_CLUSTER` pelo IP acessível do manager ou endereço disponibilizado pelo administrador.
-
-| Componente | Endereço |
-|---|---|
-| Frontend | `http://IP_DO_CLUSTER:8080` |
-| API | `http://IP_DO_CLUSTER:8000` |
-| Documentação OpenAPI | `http://IP_DO_CLUSTER:8000/docs` |
-| Health da API | `http://IP_DO_CLUSTER:8000/health` |
-
-A porta `8080` atende ao frontend e a porta `8000` atende à API.
-
-O administrador deve garantir que as regras de firewall e de rede permitam os acessos necessários.
-
-## 12. Validação funcional da aplicação
-
-Após os serviços atingirem as réplicas esperadas:
-
-1. Abrir o frontend no navegador.
-2. Consultar o health da API.
-3. Criar uma tarefa pela interface ou API.
-4. Confirmar que a tarefa foi registrada no PostgreSQL.
-5. Confirmar que o Publisher publicou o evento no RabbitMQ.
-6. Confirmar que um Worker consumiu a mensagem.
-7. Verificar a conclusão da tarefa.
-8. Confirmar que o resultado foi persistido no PostgreSQL.
-9. Verificar o comportamento do cache Redis.
-
-Exemplo de criação de tarefa:
+### 14.1. Testar a API
 
 ```bash
-curl -X POST http://IP_DO_CLUSTER:8000/tasks \
-  -H 'Content-Type: application/json' \
-  -d '{"input_text":"Sistemas distribuidos com filas e workers","operation":"word_count"}'
+curl http://IP_DO_SERVIDOR:8000/health
 ```
 
-A tarefa deve percorrer o fluxo de processamento:
+A resposta esperada, quando todas as dependências estiverem operacionais, é semelhante a:
+
+```json
+{
+  "status": "healthy",
+  "database": "connected",
+  "redis": "connected"
+}
+```
+
+### 14.2. Acessar o frontend
+
+Abra no navegador:
 
 ```text
-pending
-   |
-   v
-processing
-   |
-   v
-completed
+http://IP_DO_SERVIDOR:8080
 ```
 
-O resultado esperado deve estar persistido no PostgreSQL.
+Substitua `IP_DO_SERVIDOR` pelo endereço disponibilizado pelo laboratório.
 
-## 13. Diagnóstico de problemas
+### 14.3. Verificar o processamento distribuído
 
-### API indisponível
+Realize uma operação de criação e processamento de tarefa pela aplicação.
+
+A verificação deverá considerar:
+
+1. Recebimento da requisição pela API.
+2. Publicação da tarefa pelo Publisher.
+3. Disponibilização da mensagem no RabbitMQ.
+4. Consumo e processamento por um Worker.
+5. Persistência dos dados no PostgreSQL.
+6. Funcionamento do cache Redis, conforme a operação executada.
+
+Consulte os logs dos serviços para acompanhar a comunicação e identificar possíveis falhas.
+
+## 15. Diagnóstico de problemas
+
+### Serviços não iniciam
+
+Verifique:
 
 ```bash
-docker service ps --no-trunc taskflow_api
-docker service logs --tail 100 taskflow_api
+docker stack services taskflow
+
+docker stack ps taskflow
 ```
 
-Verificar principalmente:
+Consulte os logs do serviço que apresentar falha.
 
-- Endereço e porta do PostgreSQL.
-- Banco de dados informado.
+### Falha de autenticação no PostgreSQL
+
+Verifique:
+
+- Endereço do servidor.
+- Nome do banco.
 - Usuário e senha.
-- Permissões do usuário no banco.
+- Permissões do usuário.
+- Regras de acesso do servidor PostgreSQL.
 
-### Publisher indisponível
+### RabbitMQ apresenta ACCESS_REFUSED
 
-```bash
-docker service ps --no-trunc taskflow_publisher
-docker service logs --tail 100 taskflow_publisher
-```
+Verifique:
 
-Verificar:
+- Usuário e senha.
+- Virtual host.
+- Permissões de acesso à fila.
+- Disponibilidade da porta AMQP.
 
-- Conectividade com PostgreSQL.
-- Credenciais do PostgreSQL.
-- Conectividade com RabbitMQ.
-- Credenciais e vhost do RabbitMQ.
+### Redis não conecta
 
-### Workers indisponíveis
+Verifique:
 
-```bash
-docker service ps --no-trunc taskflow_worker
-docker service logs --tail 100 taskflow_worker
-```
+- Endereço e porta.
+- Autenticação, quando aplicável.
+- Índice do banco.
+- Regras de firewall e conectividade.
 
-Verificar:
+### Frontend não consegue acessar a API
 
-- Conectividade com PostgreSQL.
-- Conectividade com RabbitMQ.
-- Usuário, senha e permissões do RabbitMQ.
-- Configuração da fila e do vhost.
+Verifique:
 
-### Frontend indisponível
+- Estado da API.
+- Estado do serviço frontend.
+- Comunicação interna pela rede overlay.
+- Configuração `API_UPSTREAM` do frontend.
+- Logs do Nginx e da API.
 
-```bash
-docker service ps --no-trunc taskflow_frontend
-docker service logs --tail 100 taskflow_frontend
-```
+Na configuração atual, o frontend utiliza:
 
-Verificar:
+`http://api:8000`
 
-- Estado do serviço `taskflow_api`.
-- Existência da rede overlay.
-- Comunicação entre frontend e API.
-- Resolução DNS do nome `api`.
+Esse endereço é resolvido internamente pelo Docker Swarm.
 
-## 14. Atualização futura das imagens
+## 16. Atualização das imagens
 
-Quando uma nova versão for publicada, atualizar as tags e as variáveis de ambiente correspondentes.
+Quando uma nova versão do projeto for publicada, será necessário construir e publicar novas imagens no Docker Hub.
 
-Exemplo para a versão `1.1.0`:
-
-```env
-TASKFLOW_IMAGE=pedrog203/taskflow-cluster-backend:1.1.0
-TASKFLOW_FRONTEND_IMAGE=pedrog203/taskflow-cluster-frontend:1.1.0
-```
-
-Depois, carregar novamente o `.env` e executar:
+Depois, o responsável deverá atualizar as tags utilizadas no arquivo `deploy/swarm.yml` ou nas variáveis de ambiente correspondentes e executar novamente:
 
 ```bash
-set -a
-source .env
-set +a
-
 docker stack deploy \
   --with-registry-auth \
   -c deploy/swarm.yml \
   taskflow
 ```
 
-## 15. Cuidados operacionais
+A atualização do código no GitHub, isoladamente, não modifica as imagens que estão em execução no cluster.
 
-- Não executar `docker stack rm taskflow` sem autorização e planejamento.
-- Não remover volumes ou dados dos serviços externos.
-- Não alterar credenciais sem coordenar com o administrador.
-- Não utilizar endereços `localhost` ou `127.0.0.1` para serviços externos nos containers.
-- Não publicar o `.env`.
-- Não reconstruir imagens no cluster quando as imagens oficiais já estiverem disponíveis no Docker Hub.
-- Não considerar o simples estado `Running` como comprovação de funcionamento completo: a validação funcional deve confirmar o fluxo de uma tarefa.
+Recomenda-se utilizar tags de versão explícitas para manter a rastreabilidade das implantações.
+
+## 17. Informações importantes
+
+- O código-fonte está disponível no GitHub.
+- As imagens de execução estão disponíveis no Docker Hub.
+- O cluster não precisa clonar o repositório para executar os containers.
+- O arquivo `deploy/swarm.yml` é necessário para reproduzir a configuração do stack, podendo ser obtido pelo GitHub ou entregue separadamente.
+- PostgreSQL, RabbitMQ e Redis devem estar disponíveis externamente.
+- As credenciais reais devem ser fornecidas pelo laboratório.
+- O ambiente de laboratório ainda precisa ser validado quanto à conectividade e ao funcionamento dos serviços.
+
+**Não execute operações de remoção do stack, volumes ou dados persistentes como procedimento de diagnóstico.** Qualquer intervenção desse tipo exige autorização explícita do administrador.
 
 ---
 
 **Projeto:** TaskFlow Cluster  
-**Docker Hub:** https://hub.docker.com/u/pedrog203  
-**Backend:** https://hub.docker.com/r/pedrog203/taskflow-cluster-backend  
-**Frontend:** https://hub.docker.com/r/pedrog203/taskflow-cluster-frontend  
-**Versão de referência:** `1.0.0`
+**Repositório:** https://github.com/pedrogabriel123/TaskFlow-Cluster-limpo  
+**Imagens:** https://hub.docker.com/u/pedrog203
+
+**Documento destinado ao responsável técnico pela infraestrutura do laboratório.**
