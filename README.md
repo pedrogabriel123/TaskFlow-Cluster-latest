@@ -88,7 +88,7 @@ O cluster do laboratório utiliza Docker Swarm e possui três Managers. A docume
 Os serviços externos utilizados pelo projeto são:
 
 | Serviço | Endereço | Uso no TaskFlow |
-|---|---|---|
+| --- | --- | --- |
 | PostgreSQL | `10.10.136.16:5432` | Banco `taskflow` e persistência das tarefas |
 | RabbitMQ | `10.10.136.21:5672` | Virtual Host `sd-projeto` e fila `taskflow.tasks` |
 | Redis | `10.10.136.21:6379` | Cache de leitura, banco lógico `0` |
@@ -109,7 +109,7 @@ Os repositórios estão disponíveis no [Docker Hub — Backend](https://hub.doc
 O arquivo `deploy/swarm.yml` define a stack `taskflow` com cinco réplicas desejadas:
 
 | Serviço | Réplicas | Porta publicada |
-|---|---:|---|
+| --- | ---: | --- |
 | API | 1 | `8001` (container `8000`) |
 | Publisher | 1 | Somente rede interna |
 | Worker | 2 | Somente rede interna |
@@ -210,4 +210,4 @@ O teste funcional mais importante é enviar uma tarefa pela interface e acompanh
 - Não execute comandos de remoção de stack, volumes ou configuração do Swarm como tentativa de diagnóstico. O cluster é compartilhado e sua administração deve ser feita com autorização do responsável.
 - O arquivo `.env` é privado. O `.gitignore` já o exclui do versionamento, mantendo apenas `.env.example` como modelo.
 
-**Repositório:** https://github.com/pedrogabriel123/TaskFlow-Cluster-latest
+**Repositório:** <https://github.com/pedrogabriel123/TaskFlow-Cluster-latest>
