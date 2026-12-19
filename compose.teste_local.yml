@@ -37,7 +37,9 @@ services:
       retries: 20
 
   api:
-    build: .
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
     environment: &ambiente
       POSTGRES_HOST: postgres
@@ -64,7 +66,9 @@ services:
       redis: { condition: service_healthy }
 
   publisher:
-    build: .
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
     command: ["python", "-m", "publisher.publisher"]
     environment: *ambiente
     depends_on:
@@ -72,7 +76,9 @@ services:
       rabbitmq: { condition: service_healthy }
 
   worker:
-    build: .
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
     command: ["python", "-m", "worker.worker"]
     environment: *ambiente
     depends_on:
