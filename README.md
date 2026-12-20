@@ -235,8 +235,8 @@ O Swarm executa imagens publicadas em um registry; `docker stack deploy` não co
 ### 7.2. Obter o projeto
 
 ```bash
-git clone https://github.com/pedrogabriel123/TaskFlow-Cluster-limpo.git
-cd TaskFlow-Cluster-limpo
+git clone https://github.com/pedrogabriel123/TaskFlow-Cluster-latest.git
+cd TaskFlow-Cluster-latest
 ```
 
 Disponibilize o `.env` preenchido com as credenciais autorizadas. Não publique esse arquivo.
