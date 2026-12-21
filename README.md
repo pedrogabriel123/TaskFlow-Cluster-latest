@@ -674,7 +674,112 @@ O Swarm pode reposicionar tarefas; portanto, a localização deve ser consultada
 - Não altere filas, mensagens, chaves, TTLs, bancos, serviços ou configurações para produzir uma demonstração.
 - Encerre os acompanhamentos de logs e consultas com `Ctrl+C`; isso interrompe somente a visualização no terminal.
 
-## 12. Validação funcional de ponta a ponta
+## 12. Recuperação da aplicação após desligamento do cluster
+
+Após o desligamento e a posterior inicialização das máquinas do laboratório, os serviços da aplicação podem não estar imediatamente disponíveis. O Docker Swarm normalmente tenta restabelecer as tarefas automaticamente, mas é importante verificar seu estado antes de realizar qualquer intervenção.
+
+A recuperação deve ser feita a partir de um Manager autorizado, utilizando exclusivamente comandos direcionados aos serviços da stack `taskflow`.
+
+### 12.1. Verificar os nós do cluster
+
+```bash
+docker node ls
+```
+
+Confirme se os nós necessários estão disponíveis (`Ready`) e ativos (`Active`).
+
+### 12.2. Verificar os serviços da aplicação
+
+```bash
+docker stack services taskflow
+```
+
+A quantidade esperada de réplicas é:
+
+| Serviço | Réplicas |
+| --- | ---: |
+| taskflow_frontend | 1/1 |
+| taskflow_api | 1/1 |
+| taskflow_publisher | 1/1 |
+| taskflow_worker | 2/2 |
+
+### 12.3. Identificar tarefas e possíveis falhas
+
+```bash
+docker service ps taskflow_api
+docker service ps taskflow_frontend
+docker service ps taskflow_publisher
+docker service ps taskflow_worker
+```
+
+Para consultar os registros de execução:
+
+```bash
+docker service logs --tail 50 taskflow_api
+docker service logs --tail 50 taskflow_frontend
+docker service logs --tail 50 taskflow_publisher
+docker service logs --tail 50 taskflow_worker
+```
+
+### 12.4. Recuperar serviços inoperantes
+
+Se algum serviço estiver inoperante, mas os nós estiverem disponíveis e não houver problemas de infraestrutura pendentes, pode-se solicitar ao Swarm a recriação de suas tarefas.
+
+Execute somente o comando correspondente ao serviço que necessita de recuperação:
+
+```bash
+docker service update --force taskflow_api
+docker service update --force taskflow_frontend
+docker service update --force taskflow_publisher
+docker service update --force taskflow_worker
+```
+
+**Atenção:** não é necessário executar todos os comandos. O parâmetro `--force` força a atualização do serviço, recriando suas tarefas sem alterar sua configuração. A operação pode causar uma breve indisponibilidade.
+
+Se as réplicas desejadas estiverem configuradas como zero, ou se as tarefas estiverem pendentes devido a nós indisponíveis, investigue a situação antes de qualquer alteração.
+
+### 12.5. Confirmar a recuperação
+
+Após a intervenção, verifique novamente:
+
+```bash
+docker stack services taskflow
+docker stack ps taskflow
+```
+
+Confirme se todas as réplicas estão em execução.
+
+Verifique também a saúde da API:
+
+```bash
+curl -i http://10.10.136.18:8001/health
+```
+
+O resultado esperado indica:
+
+- `status`: healthy;
+- `database`: connected;
+- `redis`: connected.
+
+### 12.6. Testar a aplicação
+
+Acesse a interface:
+
+<http://10.10.136.18:8080>
+
+Envie uma nova tarefa e confirme se o processamento é concluído corretamente.
+
+### Observações importantes
+
+- Não execute novamente o processo de implantação se a stack já estiver configurada.
+- Não utilize `docker stack rm`, `docker swarm leave`, `docker swarm init` ou comandos de remoção de volumes.
+- Não reinicie nem reconfigure PostgreSQL, RabbitMQ ou Redis, pois são serviços compartilhados do laboratório.
+- Não altere configurações de nós, redes ou serviços de outras aplicações.
+- Se algum nó estiver indisponível ou houver falhas persistentes, procure o responsável pelo cluster antes de realizar alterações.
+
+A recuperação descrita é direcionada exclusivamente aos serviços da aplicação TaskFlow e não exige a reconstrução do projeto ou a criação de uma nova stack.
+
+## 13. Validação funcional de ponta a ponta
 
 A validação deve combinar evidências de infraestrutura e uma tarefa real:
 
@@ -688,7 +793,7 @@ A validação deve combinar evidências de infraestrutura e uma tarefa real:
 
 Uma tarefa concluída, com resultado retornado e persistido, comprova o fluxo principal da aplicação. As verificações individuais de Redis, RabbitMQ e PostgreSQL complementam essa evidência e ajudam a localizar falhas por camada.
 
-## 13. Execução local para testes (não é o cluster)
+## 14. Execução local para testes (não é o cluster)
 
 O arquivo `compose.teste_local.yml` cria um ambiente isolado com PostgreSQL, RabbitMQ, Redis, API, Publisher, Workers e frontend. Ele é destinado a testes locais e não é o arquivo de implantação do laboratório.
 
@@ -708,7 +813,7 @@ docker compose -f compose.teste_local.yml down
 
 Não execute esse comando esperando encerrar a stack do laboratório; ele atua apenas sobre o projeto Compose local.
 
-## 14. Segurança e cuidados operacionais
+## 15. Segurança e cuidados operacionais
 
 - PostgreSQL, RabbitMQ e Redis são serviços externos compartilhados; não os inclua na stack TaskFlow.
 - Não execute `docker stack rm`, `docker volume rm`, `docker swarm leave` ou `docker swarm init` como tentativa de diagnóstico ou recuperação do cluster.
@@ -719,6 +824,6 @@ Não execute esse comando esperando encerrar a stack do laboratório; ele atua a
 - A documentação do cluster contém informações administrativas e endereços repetidos para alguns nós; confirme os dados com o responsável antes de qualquer manutenção.
 - Atualizar o código no GitHub não atualiza automaticamente os containers em execução: uma nova versão exige construir/publicar imagens e atualizar a stack por procedimento autorizado.
 
-## 15. Repositório
+## 16. Repositório
 
 Código-fonte: [github.com/pedrogabriel123/TaskFlow-Cluster-latest](https://github.com/pedrogabriel123/TaskFlow-Cluster-latest.git).
