@@ -26,7 +26,7 @@ logger = logging.getLogger("taskflow.worker")
 
 
 def executar_heartbeat(task_id, execution_token, parar, propriedade_perdida):
-    """Renova exclusivamente a lease no PostgreSQL; nunca toca no canal Pika."""
+    """Renova exclusivamente a lease no PostgreSQL."""
     while not parar.wait(INTERVALO_HEARTBEAT):
         try:
             if not renovar_lease(task_id, execution_token, lease_seconds=DURACAO_LEASE):
