@@ -806,18 +806,27 @@ Para associar a atividade observada às máquinas do cluster, consulte em outro 
 
 ```bash
 for servico in taskflow_api taskflow_publisher taskflow_worker taskflow_frontend; do
-  echo "===== ${servico} ====="
+  echo ""
+  echo "========== ${servico} =========="
+
+  replicas=$(docker service ls \
+    --filter "name=${servico}" \
+    --format '{{.Replicas}}')
+
+  echo "Réplicas (em execução/desejadas): ${replicas:-Indisponível}"
+  echo "------------------------------------------------------------"
+
   docker service ps "$servico" \
     --filter desired-state=running \
-    --format 'Tarefa={{.Name}} Estado={{.CurrentState}} No={{.Node}}'
+    --format '{{.Name}}|{{.CurrentState}}|{{.Node}}' |
+  while IFS='|' read -r tarefa estado no; do
+    ip=$(docker node inspect "$no" \
+      --format '{{.Status.Addr}}' 2>/dev/null)
+
+    printf "Tarefa: %-30s Estado: %-15s Nó: %-15s IP: %s\n" \
+      "$tarefa" "$estado" "$no" "${ip:-Indisponível}"
+  done
 done
-```
-
-O campo `No` informa onde cada tarefa está executando naquele momento. Para descobrir o endereço IP de um nó específico:
-
-```bash
-docker node inspect NOME_DO_NO \
-  --format 'Nome={{.Description.Hostname}} IP={{.Status.Addr}}'
 ```
 
 O Swarm pode reposicionar tarefas; portanto, a localização deve ser consultada durante a demonstração, e não presumida a partir do endereço do frontend.
