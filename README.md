@@ -285,6 +285,163 @@ A stack prevê cinco réplicas:
 
 A API foi publicada externamente em `8001` para evitar conflito com outro serviço do laboratório que utiliza a porta `8000`. O frontend usa `http://api:8000` internamente na rede overlay.
 
+### 7.6. Resolução de conflitos de portas no Docker Swarm
+
+Como o TaskFlow é executado em um cluster compartilhado com aplicações de outros estudantes, pode ocorrer conflito na publicação de portas quando dois serviços tentam utilizar simultaneamente a mesma porta externa e o mesmo protocolo.
+
+No Docker Swarm, utilizando o modo de publicação padrão `ingress`, cada porta publicada precisa estar disponível para o serviço. A existência de aplicações em stacks diferentes não elimina essa restrição.
+
+#### 7.6.1. Identificar as portas utilizadas no cluster
+
+Antes de iniciar a aplicação ou modificar sua configuração, consulte os serviços ativos:
+
+```bash
+docker service ls
+```
+
+A coluna `PORTS` apresenta as portas publicadas pelos serviços.
+
+Para consultar especificamente as portas da API e do frontend do TaskFlow:
+
+```bash
+docker service inspect taskflow_api \
+  --format '{{json .Endpoint.Ports}}'
+
+docker service inspect taskflow_frontend \
+  --format '{{json .Endpoint.Ports}}'
+```
+
+Caso a stack ainda não esteja implantada, utilize `docker service ls` para identificar possíveis conflitos com os serviços dos demais projetos.
+
+#### 7.6.2. Identificar onde modificar as portas
+
+As portas externas da aplicação são configuradas no arquivo:
+
+```text
+deploy/swarm.yml
+```
+
+Configuração original:
+
+```yaml
+# Serviço da API
+ports:
+  - "8001:8000"
+
+# Serviço do Frontend
+ports:
+  - "8080:80"
+```
+
+O primeiro número representa a porta publicada externamente pelo Swarm, enquanto o segundo representa a porta interna do container.
+
+Caso uma porta esteja ocupada, altere somente o primeiro número.
+
+Exemplo de configuração alternativa:
+
+```yaml
+# Serviço da API
+ports:
+  - "8002:8000"
+
+# Serviço do Frontend
+ports:
+  - "8081:80"
+```
+
+As portas internas devem permanecer inalteradas, pois são utilizadas pela comunicação entre os serviços na rede overlay.
+
+**Importante:** o frontend encaminha as requisições da API pelo endereço interno `http://api:8000`, configurado no Nginx. Portanto, modificar somente a porta externa da API não exige alterar o código do frontend nem sua configuração de proxy.
+
+#### 7.6.3. Validar as alterações
+
+Depois de modificar o arquivo `deploy/swarm.yml`, carregue as variáveis de ambiente:
+
+```bash
+set -a
+source .env
+set +a
+```
+
+Valide a configuração:
+
+```bash
+docker stack config -c deploy/swarm.yml
+```
+
+Verifique se as portas publicadas correspondem às alterações desejadas antes de prosseguir.
+
+#### 7.6.4. Reimplantar a stack
+
+Aplique a configuração atualizada:
+
+```bash
+docker stack deploy \
+  --with-registry-auth \
+  -c deploy/swarm.yml \
+  taskflow
+```
+
+Não é necessário reconstruir ou publicar novamente as imagens Docker quando a única alteração realizada for a porta publicada no arquivo de implantação.
+
+O Docker Swarm aplicará a configuração atualizada aos serviços correspondentes. Durante a atualização, pode ocorrer uma breve indisponibilidade.
+
+#### 7.6.5. Verificar a implantação
+
+Consulte o estado dos serviços:
+
+```bash
+docker stack services taskflow
+```
+
+Verifique as portas efetivamente publicadas:
+
+```bash
+docker service inspect taskflow_api \
+  --format '{{json .Endpoint.Ports}}'
+
+docker service inspect taskflow_frontend \
+  --format '{{json .Endpoint.Ports}}'
+```
+
+Caso necessário, consulte as tarefas e os logs:
+
+```bash
+docker service ps taskflow_api
+docker service ps taskflow_frontend
+
+docker service logs --tail 50 taskflow_api
+docker service logs --tail 50 taskflow_frontend
+```
+
+#### 7.6.6. Atualizar os endereços de acesso
+
+Depois de alterar as portas, utilize os novos endereços para acessar a aplicação.
+
+Exemplo, considerando as portas alternativas 8081 e 8002:
+
+| Recurso | Endereço |
+| --- | --- |
+| Frontend | `http://IP_DO_MANAGER:8081` |
+| API | `http://IP_DO_MANAGER:8002` |
+| Health da API | `http://IP_DO_MANAGER:8002/health` |
+
+Substitua `IP_DO_MANAGER` pelo endereço IP do manager utilizado para acessar os serviços.
+
+Atualize também os endereços correspondentes nas demais seções deste README, evitando manter referências às portas anteriores.
+
+#### 7.6.7. Cuidados operacionais
+
+- Não altere as portas internas dos containers para resolver conflitos de publicação externa.
+- Não modifique ou remova serviços pertencentes a outros estudantes.
+- Não utilize `docker stack rm` como tentativa de liberar uma porta.
+- Não remova redes, volumes ou serviços compartilhados do laboratório.
+- Não altere PostgreSQL, RabbitMQ, Redis ou Portainer para resolver conflitos nas portas do TaskFlow.
+- Verifique a disponibilidade das portas antes de aplicar uma nova configuração.
+- Execute a implantação a partir de um manager autorizado do Docker Swarm.
+
+**Observação:** a alteração de portas publicadas resolve conflitos de exposição externa. Ela não resolve problemas de conectividade, indisponibilidade de nós ou falhas nas dependências externas da aplicação.
+
 ## 8. Diagnóstico do Docker Swarm: onde cada serviço está executando
 
 Execute os comandos desta seção em um Manager do Swarm. O Swarm pode reposicionar tarefas entre nós após falhas, reinicializações ou atualizações; por isso, o nó atual deve ser consultado, não presumido a partir do endereço de acesso.
